@@ -104,7 +104,19 @@ function App() {
   };
 
   const handleToggleDefaultWeekday = (wd: number) => {
+    const isRemoving = defaultWeekdays.has(wd);
     setDefaultWeekdays(prev => { const n = new Set(prev); n.has(wd) ? n.delete(wd) : n.add(wd); saveDefaultWeekdays(n); return n; });
+    if (isRemoving) {
+      setOpenOverrides(prev => {
+        const n = new Set([...prev].filter(key => {
+          const [y, m, d] = key.split('-').map(Number);
+          return new Date(y, m - 1, d).getDay() !== wd;
+        }));
+        if (n.size === prev.size) return prev;
+        saveOpenOverrides(n);
+        return n;
+      });
+    }
   };
 
   const handleBgUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -125,10 +137,11 @@ function App() {
   const handleExport = async () => {
     if (!calendarRef.current) return;
     setIsExporting(true);
-    await new Promise(r => setTimeout(r, 50));
     try {
       await exportCalendarAsPng(calendarRef.current, `${year}-${String(month).padStart(2, '0')}_店休表.png`);
-    } finally { setIsExporting(false); }
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   return (
@@ -213,15 +226,28 @@ function App() {
           <p className="text-sm text-gray-500 text-center">點擊日期可標記店休、加理由、或覆蓋預設</p>
         </div>
 
-        {/* Scaled preview */}
+        {/* Scaled preview (visual only, never touched during export) */}
         <div style={{ width: 1080 * previewScale, height: 1080 * previewScale, flexShrink: 0, position: 'relative', borderRadius: 12, boxShadow: '0 4px 24px rgba(0,0,0,0.15)', overflow: 'hidden' }}>
-          <div ref={calendarRef} style={{ width: 1080, height: 1080, transform: `scale(${previewScale})`, transformOrigin: 'top left', position: 'absolute', top: 0, left: 0 }}>
+          <div style={{ width: 1080, height: 1080, transform: `scale(${previewScale})`, transformOrigin: 'top left', position: 'absolute', top: 0, left: 0 }}>
             <Calendar
               year={year} month={month}
               closedDays={closedDays} defaultWeekdays={defaultWeekdays} openOverrides={openOverrides}
               shopName={shopName} bgImage={bgImage} overlayOpacity={overlayOpacity}
               closedBgColor={closedBgColor} closedTextColor={closedTextColor} headerBgColor={headerBgColor}
               onDayClick={handleDayClick} isExporting={isExporting}
+            />
+          </div>
+        </div>
+
+        {/* Off-screen full-size copy, captured for PNG export so the visible preview is never resized/flashed */}
+        <div style={{ position: 'fixed', top: 0, left: -10000, width: 1080, height: 1080, pointerEvents: 'none' }} aria-hidden="true">
+          <div ref={calendarRef} style={{ width: 1080, height: 1080 }}>
+            <Calendar
+              year={year} month={month}
+              closedDays={closedDays} defaultWeekdays={defaultWeekdays} openOverrides={openOverrides}
+              shopName={shopName} bgImage={bgImage} overlayOpacity={overlayOpacity}
+              closedBgColor={closedBgColor} closedTextColor={closedTextColor} headerBgColor={headerBgColor}
+              onDayClick={() => {}} isExporting={true}
             />
           </div>
         </div>
